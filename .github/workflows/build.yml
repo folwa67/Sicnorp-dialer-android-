@@ -1,0 +1,46 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack the newest uploaded zip
+        run: |
+          ZIP=$(git log --diff-filter=AM --name-only --format= -- '*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "::error::No .zip file in the repository. Upload SicnorpDialer.zip first."
+            exit 1
+          fi
+          echo "Building from: $ZIP"
+          rm -rf _src && mkdir _src && unzip -q "$ZIP" -d _src
+          SETTINGS=$(find _src -name settings.gradle -not -path '*/build/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::$ZIP does not contain the project (settings.gradle is missing)."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Build debug APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sicnorp-dialer-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
