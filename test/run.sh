@@ -25,7 +25,7 @@ adb shell am start -n $P/.SicnorpEventActivity --ei event 1; wait; adb pull /sdc
 echo "== REELS"; adb shell am start -n $P/.SicnorpEventActivity --ei event 3; sleep 6; adb shell dumpsys activity activities | grep -m1 topResumed; adb logcat -d | grep "instagram.com" | head -5; shot reels
 adb shell input keyevent HOME
 echo "== REAL CALLS"
-for i in 1 2 3 4 5 6; do
+for i in 1 2; do
  adb emu gsm call 5551234; sleep 6; shot ring$i
  adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml u.xml >/dev/null
  XY=$(python3 -c "
@@ -36,5 +36,24 @@ print((int(m[0][0])+int(m[0][2]))//2,(int(m[0][1])+int(m[0][3]))//2) if m else p
  adb shell dumpsys activity activities | grep -m1 topResumed; shot event$i; sleep 1; adb emu gsm cancel 5551234; sleep 16; vol
  adb shell input keyevent HOME; sleep 1
 done
+tapS(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml u.xml >/dev/null
+ adb shell input tap $(python3 -c "
+import re;s=open('u.xml').read()
+m=[re.findall(r'\d+',b) for b in re.findall(r'content-desc=\"sicnorp\"[^>]*bounds=\"([^\"]*)\"',s)]
+print((int(m[0][0])+int(m[0][2]))//2,(int(m[0][1])+int(m[0][3]))//2)"); }
+echo "== LOCKED"; adb shell svc power stayon false; adb shell input keyevent 223; sleep 3
+adb shell dumpsys window | grep -m2 -iE "isKeyguardShowing|mAwake"
+adb emu gsm call 5551234; sleep 6; shot lockring; tapS; sleep 2; shot lockevent; adb emu gsm list
+adb shell dumpsys activity activities | grep -m1 topResumed; adb shell dumpsys window | grep -m1 isKeyguardShowing; vol; adb emu gsm cancel 5551234; sleep 16; vol
+adb shell input keyevent 224; adb shell wm dismiss-keyguard; adb shell input keyevent HOME
+echo "== SECOND CALL"; adb emu gsm call 5551111; sleep 5; adb shell input keyevent 5; sleep 3; adb emu gsm call 5552222; sleep 5; shot second; adb emu gsm list; tapS; sleep 3; adb emu gsm list; shot second_after
+adb shell dumpsys activity activities | grep -m1 topResumed; adb emu gsm cancel 5551111; adb emu gsm cancel 5552222; sleep 3
+echo "== CALL DURING EVENT"; adb shell am start -n $P/.SicnorpEventActivity --ei event 0; sleep 3; vol; adb emu gsm call 5553333; sleep 4; vol; adb shell dumpsys activity activities | grep -m1 topResumed; adb emu gsm cancel 5553333
+echo "== CZECH"; adb shell settings put system system_locales cs-CZ; adb shell cmd locale set-app-locales $P --locales cs-CZ; adb shell am start -S -n $P/.SicnorpSettingsActivity; sleep 3; shot czech
+echo "== SHEET"; sudo apt-get install -y -q ffmpeg imagemagick >/dev/null 2>&1
+ffprobe -v error -count_frames -show_entries stream=nb_read_frames,duration $O/flash.mp4
+ffmpeg -v error -y -i $O/flash.mp4 -vf "fps=20,scale=1:1,format=rgb24" -f rawvideo - | od -An -v -tu1 -w3 | tr -s ' ' | uniq -c | tr '\n' '|'; echo
+montage $O/settings1.png $O/settings2.png $O/hava.png $O/ring1.png $O/lockring.png $O/lockevent.png $O/second.png $O/second_after.png $O/czech.png -resize 270x -tile 5x -geometry +4+4 -quality 70 sheet.jpg
+echo B64START; base64 -w 3000 sheet.jpg | sed 's/^/B64:/'; echo B64END
 echo "== CRASHES"; adb logcat -d -b crash | tail -40; adb logcat -d | grep -E "MediaPlayer.*(rror|fail)" | tail
 exit 0
